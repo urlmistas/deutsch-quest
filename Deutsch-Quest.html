@@ -905,7 +905,7 @@ function home(){save();mode='';const next=continueTarget(),added=extraEntries().
  <button class="vocab-launch" id="lexicon"><img class="pixel-icon" src="${spriteIcons.book}" alt=""><span><strong>Meu grimório</strong><small>${added===0?'Nenhuma palavra nova':added===1?'1 nova palavra':added+' novas palavras'} · ${unlockedRecipes().length} frases desbloqueadas</small></span><span class="arrow">→</span></button>
  </div><div class="section-title activity-category-title"><h2>Missões paralelas</h2></div><div class="modes">
  <button class="mode" data-start="orbit-arcade" style="--accent:#f3c875"><span class="badge"><span class="orbit-ship orbit-card-ship" aria-hidden="true"></span></span><span><b>Órbita · Arcade</b><small>Digite para atirar enquanto as palavras caem</small></span></button>
- <button class="mode" data-start="return-mission" style="--accent:#afe395"><span class="badge"><img class="pixel-icon" alt="" src="${spriteIcons.shield}"></span><span><b>Missão de retorno</b><small>Revise até três palavras no momento certo</small></span></button>
+ <button class="mode" data-start="auch" style="--accent:#b4a3f3"><span class="badge"><img class="pixel-icon" alt="" src="${spriteIcons.puzzle}"></span><span><b>Onde vai o auch?</b><small>Encaixe “também” em frases que você já conhece</small></span></button><button class="mode" data-start="return-mission" style="--accent:#afe395"><span class="badge"><img class="pixel-icon" alt="" src="${spriteIcons.shield}"></span><span><b>Missão de retorno</b><small>Revise até três palavras no momento certo</small></span></button>
  ${modes.map((m,i)=>m[0]==='new'?'':`<button class="mode" data-start="${m[0]}" style="--accent:${m[4]}"><span class="badge"><img class="pixel-icon" alt="" src="${spriteIcons[iconKeys[i]]}"></span><span><b>${m[2]}</b><small>${m[3]}</small></span></button>`).join('')}
  </div><div class="section-title activity-category-title"><h2>Missões do dia a dia</h2></div><div class="modes">${missionCards()}</div><div class="section-title activity-category-title"><h2>Trilha A1</h2></div>${a1Map()}</section><aside class="side"><div class="panel"><h3>Seu progresso</h3><div class="stat-row"><span class="stat-icon"><img class="pixel-icon" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAz0lEQVR4nGNgGOqAkZACCU2T/4TUvLh+Bqc5TJQaTkgdTpthmu4t9SBogVL0DgYGBuw+weoDUgxHVofNJxgW4DOcU8mRgVPJkSRLUCwg1eXEWAIPM2yGv7l2l4GBgYFB1icFq4Hf7+3HKo4cJ3hTETUACzGKYC6FhT8ul2MDNPfB0LeAqDhAT/ukxMXA+kBES5mBgYFKqQhWUMEyCbkAveDDKP0oKS6wlaoYcUCuT3AV2VgjmVRL8NUHeKtMYms0XIYzMBBIpvjqWnLU0QQAAAaqZPm7E4gGAAAAAElFTkSuQmCC"></span><span><strong>${data.xp}</strong>XP acumulado</span></div><div class="stat-row"><span class="stat-icon">🎯</span><span><strong>${data.total?accuracy()+'%':'—'}</strong>Precisão geral</span><span class="value">${data.hits}/${data.total}</span></div><div class="stat-row"><span class="stat-icon">🔥</span><span><strong>${data.best}</strong>Melhor combo</span></div><div class="stat-row"><span class="stat-icon"><img class="pixel-icon" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAlUlEQVR4nGNgGAUEACM2QQlNk//kGPbi+hkM81jwabi31IMog5Wid+CUg1vw7VwNiqthmjiVHBkYGBgYvt/bj9cSiGM84GZwGbUwMjAwMDAR5UQKwKgFI8ACvBmN1HyALaPR3Ad4czJ6DoX5CF/OJcoCbF6FAEhOxS2PCYZpKoKBXd3eRBXbbqVbcZozTIOImjXa0AcAnV0sBoeIgv0AAAAASUVORK5CYII="></span><span><strong>${data.rounds}</strong>Rodadas completas</span></div></div><div class="panel"><h3>Domínio dos artigos</h3><div class="article-meters">${['der','die','das'].map(a=>{let list=knownNouns().filter(n=>n[1]===a),count=list.filter(n=>data.articles[n[0]]===true).length;return `<button type="button" class="meter" data-article="${a}" aria-label="Ver palavras com ${a}"><b>${a}</b><span class="bar"><span style="width:${list.length?100*count/list.length:0}%"></span></span><span>${count}/${list.length}</span></button>`}).join('')}</div><p class="muted">Palavras acertadas no último treino em que apareceram.</p><button class="secondary" data-start="errors" ${errors().length?'':'disabled'}>⚔️ Revisar erros (${errors().length})</button></div><div class="panel"><h3>Seu ritmo, suas regras</h3><p class="muted">Sem cronômetro, sem vidas e sem punição por pausar. Alemão adaptado ao ABNT.</p><button class="secondary" id="reset">Zerar progresso local</button></div></aside></div><p class="foot">${storageOK?'<span class="status-icon saved-check" aria-hidden="true"></span>Progresso salvo neste navegador':'O navegador bloqueou o armazenamento: progresso apenas nesta sessão.'}<span class="credit">Font Fantasy por <a href="https://v3x3d.itch.io/" target="_blank" rel="noopener">VEXED</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://fontstruct.com/fontstructions/show/2583416/w95-janela" target="_blank" rel="noopener">W95 Janela</a> por Minigwel · Uso não comercial</span></p>`;document.querySelector('#lexicon').onclick=()=>navigate(()=>{lexArticle='';lexFilter='';lexicon();});app.querySelectorAll('[data-article]').forEach(button=>button.onclick=()=>navigate(()=>{lexArticle=button.dataset.article;lexFilter='';lexicon();document.querySelector('#lex-article-filter').focus();}));app.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>navigate(()=>start(b.dataset.start)));document.querySelector('#reset').onclick=()=>{if(confirm('Apagar todo o progresso deste jogo neste navegador?')){data=defaults();combo=0;save();navigate(home)}};window.scrollTo(0,0)}
 let arcadeRun=null;
@@ -1027,7 +1027,39 @@ function startArcade(){
  if(matchMedia('(pointer:fine)').matches)run.input.focus({preventScroll:true});
  requestAnimationFrame(time=>advanceArcade(run,time));
 }
+const auchExercises=[
+ {id:'metro',base:'Die U-Bahn ist hier',slot:3,
+  prompt:'O metrô também fica aqui.',
+  variants:['Auch die U-Bahn ist hier','Hier ist auch die U-Bahn']},
+ {id:'study',base:'Ich lerne Deutsch',slot:2,
+  prompt:'Eu também estudo alemão.',
+  variants:['Auch ich lerne Deutsch']},
+ {id:'sister',base:'Meine Schwester ist nett',slot:3,
+  prompt:'Minha irmã também é legal.',
+  variants:['Auch meine Schwester ist nett','Meine Schwester ist auch cool','Auch meine Schwester ist cool']},
+ {id:'brazil',base:'Ich komme aus Brasilien',slot:2,
+  prompt:'Eu também venho do Brasil.',
+  variants:['Auch ich komme aus Brasilien','Ich bin auch aus Brasilien']}
+];
+function auchQuestions(){
+ const selected=shuffle(auchExercises).slice(0,2);
+ const rounds=selected.map(exercise=>{
+  const words=exercise.base.split(' ');
+  const insert=slot=>[...words.slice(0,slot),'auch',...words.slice(slot)].join(' ');
+  const answer=insert(exercise.slot);
+  const choices=words.slice(1).map((_,index)=>insert(index+1));
+  return {
+   placement:{type:'choice',label:'Onde vai o auch? · '+exercise.prompt,prompt:exercise.base,
+    answers:[answer],choices:shuffle(choices),
+    explain:answer+' · Aqui, auch vem depois de '+words[exercise.slot-1]+' e antes de '+words[exercise.slot]+'.',
+    key:'auch:slot:'+exercise.id,german:true},
+   writing:{...phrase([exercise.prompt,answer,...exercise.variants],'text'),key:'phrase:auch:'+exercise.id}
+  };
+ });
+ return [...rounds.map(round=>round.placement),...rounds.map(round=>round.writing)];
+}
 function start(m){mode=m;retry=false;combo=0;
+ if(m==='auch'){begin(auchQuestions());return;}
  if(m==='orbit-arcade'){startArcade();return;}
  if(m==='return-mission'){const questions=returnMission();if(questions.length)begin(questions);return;}
  const bossUnit=a1BossUnit(m);
@@ -1051,7 +1083,7 @@ function teach(){let e=catalog.find(x=>!getEntry(x.word));app.innerHTML=`<div cl
 function begin(q){queue=q;idx=0;score=0;wrong=[];nextQuestion();window.scrollTo(0,0)}
 function nextQuestion(){answered=false;chosen='';feedback='';selected=[];let q=queue[idx];tokens=q.type==='tokens'?shuffle(q.answers[0].split(' ').map((v,i)=>({v,i}))):[];if(a1Units[mode]&&!retry&&q.study)showA1Word(q);else render(true)}
 function render(focus=false){
- let q=queue[idx];app.innerHTML=`<section class="lesson"><div class="lesson-top"><button class="back" id="exit">← Menu</button><div class="bar" role="progressbar" aria-valuemin="0" aria-valuenow="${idx}" aria-valuemax="${queue.length}"><div style="width:${100*idx/queue.length}%"></div></div><b>${idx+1}/${queue.length}</b></div><div class="qpanel"><div class="qmeta"><span>${retry?'⚔️ REVANCHE · ':''}${esc(q.label)}</span><span id="combo">🔥 ${combo} combo</span></div><div class="question">${esc(q.prompt)}</div><div id="answer"></div><div id="feedback-region" class="feedback-region"><div id="feedback-inner"></div></div><div class="qmeta" style="margin-top:22px"><span id="round-score">Placar: ${score}/${idx}</span><span>${mode==='pending'?'Treino pendente':mode==='focus'?'Treino de palavra':mode==='return-mission'?'Missão de retorno':a1Bosses[a1BossUnit(mode)]?'Chefão · '+a1Units[a1BossUnit(mode)].title:a1Units[mode]?'Trilha A1 · '+a1Units[mode].title:missions[mode]?.title||modes.find(m=>m[0]===mode)?.[2]||'Revisão dos erros'}</span></div></div></section>`;
+ let q=queue[idx];app.innerHTML=`<section class="lesson"><div class="lesson-top"><button class="back" id="exit">← Menu</button><div class="bar" role="progressbar" aria-valuemin="0" aria-valuenow="${idx}" aria-valuemax="${queue.length}"><div style="width:${100*idx/queue.length}%"></div></div><b>${idx+1}/${queue.length}</b></div><div class="qpanel"><div class="qmeta"><span>${retry?'⚔️ REVANCHE · ':''}${esc(q.label)}</span><span id="combo">🔥 ${combo} combo</span></div><div class="question">${esc(q.prompt)}</div><div id="answer"></div><div id="feedback-region" class="feedback-region"><div id="feedback-inner"></div></div><div class="qmeta" style="margin-top:22px"><span id="round-score">Placar: ${score}/${idx}</span><span>${mode==='pending'?'Treino pendente':mode==='focus'?'Treino de palavra':mode==='return-mission'?'Missão de retorno':mode==='auch'?'Onde vai o auch?':a1Bosses[a1BossUnit(mode)]?'Chefão · '+a1Units[a1BossUnit(mode)].title:a1Units[mode]?'Trilha A1 · '+a1Units[mode].title:missions[mode]?.title||modes.find(m=>m[0]===mode)?.[2]||'Revisão dos erros'}</span></div></div></section>`;
  document.querySelector('#exit').onclick=()=>navigate(home);
  let a=document.querySelector('#answer');
  if(q.type==='choice'){
