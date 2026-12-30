@@ -337,7 +337,7 @@ const modes=[['articles','🛡️','Arena dos artigos','Escolha der, die ou das'
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=(s,german=false)=>{s=String(s).toLowerCase();if(german)s=s.replace(/ß/g,'ss').replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue');return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[.,!?;:]/g,'').trim().replace(/\s+/g,' ')};
-const defaults=()=>({soundEnabled:true,wordMemory:{},returnWords:[],xp:0,rounds:0,total:0,hits:0,best:0,articles:{},errors:{},pending:true,learned:0,mastered:[],customWords:[{word:'auch',pt:['também'],type:'adv',article:'',form:'',seed:true}],customExamples:[]});
+const defaults=()=>({soundEnabled:true,wordMemory:{},reviewSchedule:{},returnWords:[],returnReviewed:[],xp:0,rounds:0,total:0,hits:0,best:0,articles:{},errors:{},pending:true,learned:0,mastered:[],customWords:[{word:'auch',pt:['também'],type:'adv',article:'',form:'',seed:true}],customExamples:[]});
 let data=defaults(),storageOK=true;
 try{const raw=localStorage.getItem('deutsch-quest-v1');if(raw)data={...data,...JSON.parse(raw)};}catch(e){storageOK=false}
 const soundCues = {
@@ -481,7 +481,10 @@ function readProgressBackup(content){
  if(!['xp','rounds','total','hits','best','learned'].every(key=>Object.hasOwn(saved,key)&&isCount(restored[key]))||
   restored.hits>restored.total||typeof restored.pending!=='boolean'||typeof restored.soundEnabled!=='boolean'||
   !isRecord(restored.wordMemory)||!Object.entries(restored.wordMemory).every(([key,value])=>key.startsWith('word:')&&isText(value))||
+  !isRecord(restored.reviewSchedule)||!Object.entries(restored.reviewSchedule).every(([key,review])=>
+   key.startsWith('word:')&&isRecord(review)&&isCount(review.due)&&isCount(review.streak)&&review.streak<=4)||
   !isTextList(restored.returnWords)||restored.returnWords.length>3||
+  !isTextList(restored.returnReviewed)||restored.returnReviewed.length>3||
   !isTextList(restored.mastered)||!isRecord(restored.articles)||
   !Object.values(restored.articles).every(value=>typeof value==='boolean')||
   !isRecord(restored.errors)||!Object.values(restored.errors).every(isQuestion)||
@@ -556,6 +559,11 @@ function rememberWord(word,session=memorySession){
 }
 function restoreWordMemory(){
  for(const entry of [...baseEntries(),...legacyEntries(),...extraEntries()])rememberWord(entry.word,'previous');
+ for(const [key,state] of Object.entries(data.wordMemory)){
+  if(state==='dominated'&&!Object.hasOwn(data.reviewSchedule,key)){
+   data.reviewSchedule[key]={due:Date.now()+3*reviewDay,streak:1};
+  }
+ }
 }
 function trailWordEntry(study){
  const match=study.word.match(/^(der|die|das) (.+)$/);
@@ -581,24 +589,57 @@ function recordMemoryAnswer(question,correct){
  if(!Object.hasOwn(data.wordMemory,key)){rememberWord(word);return false;}
  if(revealedWords.has(key)||data.wordMemory[key]===memorySession||data.wordMemory[key]==='dominated')return false;
  data.wordMemory[key]='dominated';
+ if(mode!=='return-mission'&&!Object.hasOwn(data.reviewSchedule,key)){
+  data.reviewSchedule[key]={due:Date.now()+3*reviewDay,streak:1};
+ }
  return true;
+}
+const reviewDay=24*60*60*1000;
+const dominatedIntervals=[3,7,14,30];
+function scheduleReturnAnswer(question,correct){
+ if(mode!=='return-mission'||retry||!question.key.startsWith('reverse:'))return;
+ const word=question.key.slice('reverse:'.length);
+ if(data.returnReviewed.includes(word))return;
+ const key=memoryKey(word);
+ let streak=0,delay=10*60*1000;
+ if(correct){
+  if(wordMemoryStatus(word)==='Dominada'){
+   streak=Math.min((data.reviewSchedule[key]?.streak||0)+1,dominatedIntervals.length);
+   delay=dominatedIntervals[streak-1]*reviewDay;
+  }else{
+   delay=reviewDay;
+  }
+ }
+ data.reviewSchedule[key]={due:Date.now()+delay,streak};
+ data.returnReviewed.push(word);
 }
 function returnMission(){
  const entries=allEntries(),byWord=new Map(entries.map(entry=>[fold(entry.word),entry]));
- const selected=[...new Set(data.returnWords)].map(word=>byWord.get(word)).filter(Boolean);
- const used=new Set(selected.map(entry=>fold(entry.word)));
- const candidates=shuffle(entries.filter(entry=>!used.has(fold(entry.word))));
- const priority=entry=>{
-  if(Object.hasOwn(data.errors,'reverse:'+fold(entry.word)))return 0;
-  const state=data.wordMemory[memoryKey(entry.word)];
-  return state!==memorySession&&state!=='dominated'?1:2;
- };
- const round=[...selected,...candidates.sort((a,b)=>priority(a)-priority(b))].slice(0,3);
+ const pending=[...new Set(data.returnWords)].map(word=>byWord.get(word)).filter(Boolean);
+ if(pending.length)return pending.map(reverseWord);
+
+ const now=Date.now();
+ const dueAt=entry=>data.reviewSchedule[memoryKey(entry.word)]?.due??now;
+ const wasMissed=entry=>Object.hasOwn(data.errors,'reverse:'+fold(entry.word));
+ const round=shuffle(entries.filter(entry=>dueAt(entry)<=now))
+  .sort((a,b)=>Number(wasMissed(b))-Number(wasMissed(a))||dueAt(a)-dueAt(b))
+  .slice(0,3);
  data.returnWords=round.map(entry=>fold(entry.word));
+ data.returnReviewed=[];
  save();
+ if(!round.length){
+  showReturnBreak(entries.length?Math.min(...entries.map(dueAt)):null);
+  return [];
+ }
  return round.map(reverseWord);
 }
-function renderLexList(){const box=document.querySelector('#lex-list');if(!box)return;let term=norm(lexFilter),custom=new Set(extraEntries().map(e=>fold(e.word)));let list=allEntries().sort((a,b)=>Number(custom.has(fold(b.word)))-Number(custom.has(fold(a.word)))||a.word.localeCompare(b.word)).filter(e=>!term||norm(displayWord(e)+' '+e.pt.join(' ')).includes(term));box.innerHTML=list.map((e,i)=>`<div class="lex-item"><div class="main"><strong>${esc(displayWord(e))}</strong><small>${esc(e.pt.join(' / '))} · ${esc(types[e.type]||'Vocabulário')}</small><small class="memory-state ${wordMemoryStatus(e.word)==='Dominada'?'dominated':''}">${wordMemoryStatus(e.word)}</small></div><button data-train="${i}">Treinar</button>${custom.has(fold(e.word))?`<button class="remove" data-delete="${i}" aria-label="Remover palavra">×</button>`:''}</div>`).join('')||'<p class="muted">Nenhuma palavra encontrada.</p>';box.querySelectorAll('[data-train]').forEach(b=>b.onclick=()=>{activeFocus=list[+b.dataset.train];navigate(()=>start('focus'))});box.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{let e=list[+b.dataset.delete];if(confirm('Remover '+displayWord(e)+' do grimório?')){data.customWords=data.customWords.filter(x=>fold(x.word)!==fold(e.word));delete data.wordMemory[memoryKey(e.word)];for(let [k,q] of Object.entries(data.errors))if(q.learnEntry&&fold(q.learnEntry.word)===fold(e.word)||tokensOf(q.prompt+' '+q.answers.join(' ')).includes(fold(e.word)))delete data.errors[k];save();lexicon()}})}
+function showReturnBreak(due){
+ const next=due===null?'':new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(due);
+ app.innerHTML=`<section class="lesson"><button class="back" id="exit">← Menu</button><div class="qpanel" style="margin-top:16px"><div class="overline">Missão de retorno</div><h2>Revisões em dia!</h2><p>${next?'Próxima revisão: '+esc(next)+'.':'As palavras que você aprender vão aparecer aqui para revisão.'}</p></div></section>`;
+ document.querySelector('#exit').onclick=()=>navigate(home);
+ window.scrollTo(0,0);
+}
+function renderLexList(){const box=document.querySelector('#lex-list');if(!box)return;let term=norm(lexFilter),custom=new Set(extraEntries().map(e=>fold(e.word)));let list=allEntries().sort((a,b)=>Number(custom.has(fold(b.word)))-Number(custom.has(fold(a.word)))||a.word.localeCompare(b.word)).filter(e=>!term||norm(displayWord(e)+' '+e.pt.join(' ')).includes(term));box.innerHTML=list.map((e,i)=>`<div class="lex-item"><div class="main"><strong>${esc(displayWord(e))}</strong><small>${esc(e.pt.join(' / '))} · ${esc(types[e.type]||'Vocabulário')}</small><small class="memory-state ${wordMemoryStatus(e.word)==='Dominada'?'dominated':''}">${wordMemoryStatus(e.word)}</small></div><button data-train="${i}">Treinar</button>${custom.has(fold(e.word))?`<button class="remove" data-delete="${i}" aria-label="Remover palavra">×</button>`:''}</div>`).join('')||'<p class="muted">Nenhuma palavra encontrada.</p>';box.querySelectorAll('[data-train]').forEach(b=>b.onclick=()=>{activeFocus=list[+b.dataset.train];navigate(()=>start('focus'))});box.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{let e=list[+b.dataset.delete];if(confirm('Remover '+displayWord(e)+' do grimório?')){data.customWords=data.customWords.filter(x=>fold(x.word)!==fold(e.word));delete data.wordMemory[memoryKey(e.word)];delete data.reviewSchedule[memoryKey(e.word)];for(let [k,q] of Object.entries(data.errors))if(q.learnEntry&&fold(q.learnEntry.word)===fold(e.word)||tokensOf(q.prompt+' '+q.answers.join(' ')).includes(fold(e.word)))delete data.errors[k];save();lexicon()}})}
 function renderExamples(){let box=document.querySelector('#lex-examples');if(!box)return;let expanded=extraEntries().flatMap(e=>tokensOf(e.word+' '+e.form));let rows=generatedRecipes().filter(e=>e.custom||tokensOf(e.de).some(t=>expanded.includes(t))).sort((a,b)=>a.missing.length-b.missing.length);box.innerHTML=rows.map(e=>`<div class="example-row"><b>${esc(e.de)}</b><small>${esc(e.pt)}</small><div class="${e.missing.length?'tag-locked':'tag-unlocked'}">${e.missing.length?'Bloqueada: '+esc(e.missing.join(', ')):'✓ Liberada para treino'}</div></div>`).join('')||'<p class="muted">Adicione palavras para liberar frases.</p>'}
 function dialogueQuestions(id,mission){
  return mission.turns.map(([prompt,answer,translation,...distractors],index)=>({
@@ -788,9 +829,9 @@ function missionCards(){
  return Object.entries(missions).map(([id,mission])=>`<button class="mode" data-start="${id}" style="--accent:${mission.color}"><span class="badge"><img class="pixel-icon" alt="" src="${spriteIcons[mission.icon]}"></span><span><b>${mission.title}</b><small>${mission.description}</small></span></button>`).join('');
 }
 function home(){save();mode='';app.innerHTML=`<section class="hero"><div><div class="overline">✦ A aventura começa aqui</div><h1>Road to<br><em>Germany.</em></h1><p>Hallo, Mistas! Treine seu alemão, domine os artigos e siga na direção do seu A1, Au Pair e Ausbildung.</p></div><div class="hero-art"><div class="scene"><div class="scene-label">ALEMANHA <span>✦</span></div><img class="scenery" alt="Paisagem pixel art com montanhas, vila alemã, pinheiros e um aventureiro." src="${sceneryImage}"><div class="scene-glow"></div></div><div class="route"><div class="stop"><div class="stop-icon flag-br"></div>Brasil</div><div class="path"></div><div class="stop goal"><div class="stop-icon">A1</div>Meta inicial</div><div class="path"></div><div class="stop"><div class="stop-icon flag-de"></div>Alemanha</div></div></div></section>
-<div class="dashboard"><section><div class="section-title"><h2>Escolha sua missão</h2><span class="muted">9 modos</span></div><button class="vocab-launch" id="lexicon"><img class="pixel-icon" src="${spriteIcons.book}" alt=""><span><strong>Meu grimório</strong><small>${extraEntries().length} novas palavras · ${unlockedRecipes().length} frases desbloqueadas</small></span><span class="arrow">→</span></button><button class="vocab-launch return-launch" data-start="return-mission"><img class="pixel-icon" src="${spriteIcons.shield}" alt=""><span><strong>Missão de retorno</strong><small>Revise três palavras de memória, no seu ritmo</small></span><span class="arrow">→</span></button>${data.pending?'<button class="continue" data-start="pending"><img class="pixel-icon quest-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAA6UlEQVR4nO2SsQ3CMBBFfyiZwC10aVGGYAWU2itkAipWSIcUsQIDUEaidAdttgjVWU5yts/BFeJLkZzT+f1c/gF/eaTKagSATU7g9fG0D9WzGKiyGi9tO6kNpi+yGHDwRmt7/sqAg88VNaCwpPBGa/t7ogYEn5tI4UEDDpoKB4BFwYW9uqOt7es7ACAF7p3A15wKBzwTkLiAXZMYHIiEzF2mHZfAgRUTkCif7eG8boIQPKWPNZDCJf2L8VRZjd1pZ9/r29ueB9MXHCyUxWQC35cMpi8IMoeJtygE99WSt8g1kVxepdSAf18fIoGGABatExYAAAAASUVORK5CYII=" alt=""><span><strong>Continue de onde parou</strong><small>Treino pendente · 6 artigos</small></span><span class="arrow">→</span></button>':''}<div class="modes">${modes.map((m,i)=>`<button class="mode" data-start="${m[0]}" style="--accent:${m[4]}"><span class="badge"><img class="pixel-icon" alt="" src="${spriteIcons[iconKeys[i]]}"></span><span><b>${m[2]}</b><small>${m[3]}</small></span></button>`).join('')}</div><div class="section-title activity-category-title"><h2>Missões do dia a dia</h2></div><div class="modes">${missionCards()}</div><div class="section-title activity-category-title"><h2>Trilha A1</h2></div>${a1Map()}</section><aside class="side"><div class="panel"><h3>Seu progresso</h3><div class="stat-row"><span class="stat-icon"><img class="pixel-icon" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAz0lEQVR4nGNgGOqAkZACCU2T/4TUvLh+Bqc5TJQaTkgdTpthmu4t9SBogVL0DgYGBuw+weoDUgxHVofNJxgW4DOcU8mRgVPJkSRLUCwg1eXEWAIPM2yGv7l2l4GBgYFB1icFq4Hf7+3HKo4cJ3hTETUACzGKYC6FhT8ul2MDNPfB0LeAqDhAT/ukxMXA+kBES5mBgYFKqQhWUMEyCbkAveDDKP0oKS6wlaoYcUCuT3AV2VgjmVRL8NUHeKtMYms0XIYzMBBIpvjqWnLU0QQAAAaqZPm7E4gGAAAAAElFTkSuQmCC"></span><span><strong>${data.xp}</strong>XP acumulado</span></div><div class="stat-row"><span class="stat-icon">🎯</span><span><strong>${data.total?accuracy()+'%':'—'}</strong>Precisão geral</span><span class="value">${data.hits}/${data.total}</span></div><div class="stat-row"><span class="stat-icon">🔥</span><span><strong>${data.best}</strong>Melhor combo</span></div><div class="stat-row"><span class="stat-icon"><img class="pixel-icon" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAlUlEQVR4nGNgGAUEACM2QQlNk//kGPbi+hkM81jwabi31IMog5Wid+CUg1vw7VwNiqthmjiVHBkYGBgYvt/bj9cSiGM84GZwGbUwMjAwMDAR5UQKwKgFI8ACvBmN1HyALaPR3Ad4czJ6DoX5CF/OJcoCbF6FAEhOxS2PCYZpKoKBXd3eRBXbbqVbcZozTIOImjXa0AcAnV0sBoeIgv0AAAAASUVORK5CYII="></span><span><strong>${data.rounds}</strong>Rodadas completas</span></div></div><div class="panel"><h3>Domínio dos artigos</h3><div class="article-meters">${['der','die','das'].map(a=>{let list=knownNouns().filter(n=>n[1]===a),count=list.filter(n=>data.articles[n[0]]===true).length;return `<div class="meter"><b>${a}</b><div class="bar"><div style="width:${100*count/list.length}%"></div></div><span>${count}/${list.length}</span></div>`}).join('')}</div><p class="muted">Palavras acertadas no último treino em que apareceram.</p><button class="secondary" data-start="errors" ${errors().length?'':'disabled'}>⚔️ Revisar erros (${errors().length})</button></div><div class="panel"><h3>Seu ritmo, suas regras</h3><p class="muted">Sem cronômetro, sem vidas e sem punição por pausar. Alemão adaptado ao ABNT.</p><button class="secondary" id="reset">Zerar progresso local</button></div></aside></div><p class="foot">${storageOK?'<span class="status-icon saved-check" aria-hidden="true"></span>Progresso salvo neste navegador':'O navegador bloqueou o armazenamento: progresso apenas nesta sessão.'}<span class="credit">Font Fantasy por <a href="https://v3x3d.itch.io/" target="_blank" rel="noopener">VEXED</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://fontstruct.com/fontstructions/show/2583416/w95-janela" target="_blank" rel="noopener">W95 Janela</a> por Minigwel · Uso não comercial</span></p>`;document.querySelector('#lexicon').onclick=()=>navigate(lexicon);app.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>navigate(()=>start(b.dataset.start)));document.querySelector('#reset').onclick=()=>{if(confirm('Apagar todo o progresso deste jogo neste navegador?')){data=defaults();combo=0;save();navigate(home)}};window.scrollTo(0,0)}
+<div class="dashboard"><section><div class="section-title"><h2>Escolha sua missão</h2><span class="muted">9 modos</span></div><button class="vocab-launch" id="lexicon"><img class="pixel-icon" src="${spriteIcons.book}" alt=""><span><strong>Meu grimório</strong><small>${extraEntries().length} novas palavras · ${unlockedRecipes().length} frases desbloqueadas</small></span><span class="arrow">→</span></button><button class="vocab-launch return-launch" data-start="return-mission"><img class="pixel-icon" src="${spriteIcons.shield}" alt=""><span><strong>Missão de retorno</strong><small>Revise até três palavras no momento certo</small></span><span class="arrow">→</span></button>${data.pending?'<button class="continue" data-start="pending"><img class="pixel-icon quest-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAA6UlEQVR4nO2SsQ3CMBBFfyiZwC10aVGGYAWU2itkAipWSIcUsQIDUEaidAdttgjVWU5yts/BFeJLkZzT+f1c/gF/eaTKagSATU7g9fG0D9WzGKiyGi9tO6kNpi+yGHDwRmt7/sqAg88VNaCwpPBGa/t7ogYEn5tI4UEDDpoKB4BFwYW9uqOt7es7ACAF7p3A15wKBzwTkLiAXZMYHIiEzF2mHZfAgRUTkCif7eG8boIQPKWPNZDCJf2L8VRZjd1pZ9/r29ueB9MXHCyUxWQC35cMpi8IMoeJtygE99WSt8g1kVxepdSAf18fIoGGABatExYAAAAASUVORK5CYII=" alt=""><span><strong>Continue de onde parou</strong><small>Treino pendente · 6 artigos</small></span><span class="arrow">→</span></button>':''}<div class="modes">${modes.map((m,i)=>`<button class="mode" data-start="${m[0]}" style="--accent:${m[4]}"><span class="badge"><img class="pixel-icon" alt="" src="${spriteIcons[iconKeys[i]]}"></span><span><b>${m[2]}</b><small>${m[3]}</small></span></button>`).join('')}</div><div class="section-title activity-category-title"><h2>Missões do dia a dia</h2></div><div class="modes">${missionCards()}</div><div class="section-title activity-category-title"><h2>Trilha A1</h2></div>${a1Map()}</section><aside class="side"><div class="panel"><h3>Seu progresso</h3><div class="stat-row"><span class="stat-icon"><img class="pixel-icon" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAz0lEQVR4nGNgGOqAkZACCU2T/4TUvLh+Bqc5TJQaTkgdTpthmu4t9SBogVL0DgYGBuw+weoDUgxHVofNJxgW4DOcU8mRgVPJkSRLUCwg1eXEWAIPM2yGv7l2l4GBgYFB1icFq4Hf7+3HKo4cJ3hTETUACzGKYC6FhT8ul2MDNPfB0LeAqDhAT/ukxMXA+kBES5mBgYFKqQhWUMEyCbkAveDDKP0oKS6wlaoYcUCuT3AV2VgjmVRL8NUHeKtMYms0XIYzMBBIpvjqWnLU0QQAAAaqZPm7E4gGAAAAAElFTkSuQmCC"></span><span><strong>${data.xp}</strong>XP acumulado</span></div><div class="stat-row"><span class="stat-icon">🎯</span><span><strong>${data.total?accuracy()+'%':'—'}</strong>Precisão geral</span><span class="value">${data.hits}/${data.total}</span></div><div class="stat-row"><span class="stat-icon">🔥</span><span><strong>${data.best}</strong>Melhor combo</span></div><div class="stat-row"><span class="stat-icon"><img class="pixel-icon" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAlUlEQVR4nGNgGAUEACM2QQlNk//kGPbi+hkM81jwabi31IMog5Wid+CUg1vw7VwNiqthmjiVHBkYGBgYvt/bj9cSiGM84GZwGbUwMjAwMDAR5UQKwKgFI8ACvBmN1HyALaPR3Ad4czJ6DoX5CF/OJcoCbF6FAEhOxS2PCYZpKoKBXd3eRBXbbqVbcZozTIOImjXa0AcAnV0sBoeIgv0AAAAASUVORK5CYII="></span><span><strong>${data.rounds}</strong>Rodadas completas</span></div></div><div class="panel"><h3>Domínio dos artigos</h3><div class="article-meters">${['der','die','das'].map(a=>{let list=knownNouns().filter(n=>n[1]===a),count=list.filter(n=>data.articles[n[0]]===true).length;return `<div class="meter"><b>${a}</b><div class="bar"><div style="width:${100*count/list.length}%"></div></div><span>${count}/${list.length}</span></div>`}).join('')}</div><p class="muted">Palavras acertadas no último treino em que apareceram.</p><button class="secondary" data-start="errors" ${errors().length?'':'disabled'}>⚔️ Revisar erros (${errors().length})</button></div><div class="panel"><h3>Seu ritmo, suas regras</h3><p class="muted">Sem cronômetro, sem vidas e sem punição por pausar. Alemão adaptado ao ABNT.</p><button class="secondary" id="reset">Zerar progresso local</button></div></aside></div><p class="foot">${storageOK?'<span class="status-icon saved-check" aria-hidden="true"></span>Progresso salvo neste navegador':'O navegador bloqueou o armazenamento: progresso apenas nesta sessão.'}<span class="credit">Font Fantasy por <a href="https://v3x3d.itch.io/" target="_blank" rel="noopener">VEXED</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://fontstruct.com/fontstructions/show/2583416/w95-janela" target="_blank" rel="noopener">W95 Janela</a> por Minigwel · Uso não comercial</span></p>`;document.querySelector('#lexicon').onclick=()=>navigate(lexicon);app.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>navigate(()=>start(b.dataset.start)));document.querySelector('#reset').onclick=()=>{if(confirm('Apagar todo o progresso deste jogo neste navegador?')){data=defaults();combo=0;save();navigate(home)}};window.scrollTo(0,0)}
 function start(m){mode=m;retry=false;combo=0;
- if(m==='return-mission'){begin(returnMission());return;}
+ if(m==='return-mission'){const questions=returnMission();if(questions.length)begin(questions);return;}
  const bossUnit=a1BossUnit(m);
  if(Object.hasOwn(a1Bosses,bossUnit)){
   if(data.mastered.includes(a1StampKey(bossUnit)))begin(a1BossQuestions(bossUnit));
@@ -859,7 +900,7 @@ function revealAnswer(){
 function check(v){if(answered||transitioning)return;let q=queue[idx];answered=true;chosen=v;const answers=acceptedAnswers(q);
  const normalized=norm(v,q.german);
  const matches=answers.filter(answer=>norm(answer,q.german)===normalized);
- lastCorrect=matches.length>0;const wordDominated=recordMemoryAnswer(q,lastCorrect);playCue(lastCorrect?'correct':'wrong');data.total++;if(q.key.startsWith('art:'))data.articles[q.key.slice(4)]=lastCorrect;if(lastCorrect){data.hits++;score++;combo++;data.best=Math.max(data.best,combo);data.xp+=10+(combo%3===0?5:0);if(!data.mastered.includes(q.key))data.mastered.push(q.key);delete data.errors[q.key];const written=v.trim().replace(/[.!?]$/,'').replace(/\s+/g,' ');
+ lastCorrect=matches.length>0;const wordDominated=recordMemoryAnswer(q,lastCorrect);scheduleReturnAnswer(q,lastCorrect);playCue(lastCorrect?'correct':'wrong');data.total++;if(q.key.startsWith('art:'))data.articles[q.key.slice(4)]=lastCorrect;if(lastCorrect){data.hits++;score++;combo++;data.best=Math.max(data.best,combo);data.xp+=10+(combo%3===0?5:0);if(!data.mastered.includes(q.key))data.mastered.push(q.key);delete data.errors[q.key];const written=v.trim().replace(/[.!?]$/,'').replace(/\s+/g,' ');
  const spelling=matches.find(answer=>abnt(answer)===abnt(written));
  const isWrittenPhrase=q.type==='text'&&q.key.startsWith('phrase:');
  feedback=isWrittenPhrase?(spelling||matches[0]):q.explain;
@@ -869,7 +910,7 @@ function finish(){data.rounds++;let perfect=wrong.length===0;if(perfect){data.xp
  const bossUnit=a1BossUnit(mode);
  const bossWon=perfect&&Object.hasOwn(a1Bosses,bossUnit);
  if(bossWon&&!data.mastered.includes(a1BossKey(bossUnit)))data.mastered.push(a1BossKey(bossUnit));
- if(perfect&&mode==='return-mission')data.returnWords=[];
+ if(perfect&&mode==='return-mission'){data.returnWords=[];data.returnReviewed=[];}
  save();app.innerHTML=`<section class="lesson pop"><div class="qpanel result"><div class="trophy"><img class="pixel-icon" alt="" src="${spriteIcons[perfect?'trophy':'sword']}"></div><h1>${bossWon?'Chefão vencido!':perfect?'Sehr gut, Mistas!':'Hora da revanche!'}</h1>${newStamp?`<p class="a1-stamp-notice" role="status">Novo carimbo no Passaporte A1 · ${esc(a1Units[mode].title)}</p>`:''}<p class="muted">${perfect?'Missão concluída. +20 XP de bônus!':'Vamos repetir só as questões que você errou.'}</p><div class="result-stats"><div class="result-stat"><b>${score}/${queue.length}</b>Acertos</div><div class="result-stat"><b>${Math.round(score/queue.length*100)}%</b>Precisão</div><div class="result-stat"><b>${data.xp}</b>XP total</div></div>${wrong.length?`<div class="review-list">${wrong.map(q=>`<div class="review-item"><b>${esc(q.prompt)}</b><small>${esc(q.explain)}</small></div>`).join('')}</div><button class="primary wide" id="retry">⚔️ Revanche de ${wrong.length} erro(s)</button>`:`<button class="primary wide" id="again">${mode==='new'?'Aprender outra palavra':a1Units[mode]?'Refazer unidade':bossWon?'Jogar chefão de novo':mode==='return-mission'?'Fazer outra missão':mode==='errors'?'Revisar mais erros':'Jogar outra rodada'}</button>`}${perfect&&a1Units[mode]?'<button class="secondary wide" id="unit-boss">Enfrentar chefão</button>':''}<button class="secondary wide" id="home">Voltar ao menu</button></div></section>`;const bossButton=document.querySelector('#unit-boss');if(bossButton)bossButton.onclick=()=>navigate(()=>start('boss-'+mode));document.querySelector('#home').onclick=()=>navigate(home);if(wrong.length)document.querySelector('#retry').onclick=()=>navigate(()=>{retry=true;begin(shuffle(wrong))});else document.querySelector('#again').onclick=()=>navigate(()=>start(mode==='pending'?'articles':mode));window.scrollTo(0,0)}
 document.addEventListener('keydown',e=>{if(transitioning||!document.querySelector('#answer')||!mode||!queue[idx]||e.ctrlKey||e.altKey||e.metaKey||['INPUT','TEXTAREA','BUTTON'].includes(document.activeElement?.tagName))return;if(answered&&e.key==='Enter'){document.querySelector('#next')?.click();return}if(!answered&&queue[idx].type==='choice'&&/^[1-4]$/.test(e.key)){document.querySelector('[data-i="'+(+e.key-1)+'"]')?.click()}});
 restoreA1Stamps();
