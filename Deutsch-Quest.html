@@ -383,9 +383,40 @@ function acceptedAnswers(question) {
 }
 const errors=()=>Object.values(data.errors);
 const accuracy=()=>data.total?Math.round(data.hits/data.total*100):0;
+function readProgressBackup(content){
+ const pack=JSON.parse(content);
+ const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ const isText=value=>typeof value==='string';
+ const isTextList=value=>Array.isArray(value)&&value.every(isText);
+ const isCount=value=>Number.isSafeInteger(value)&&value>=0;
+ const isWord=entry=>isRecord(entry)&&isText(entry.word)&&isTextList(entry.pt)&&
+  [entry.type,entry.article,entry.form].every(isText);
+ const isQuestion=question=>isRecord(question)&&['choice','tokens','text'].includes(question.type)&&
+  [question.key,question.prompt,question.label,question.explain].every(isText)&&
+  isTextList(question.answers)&&question.answers.length>0&&
+  (question.type!=='choice'||isTextList(question.choices))&&
+  (question.learnEntry===undefined||isWord(question.learnEntry));
+ if(!isRecord(pack)||pack.format!=='DeutschQuest'||pack.version!==1||!isRecord(pack.data))throw Error('Formato inválido');
+ const saved=pack.data;
+ const restored=defaults();
+ for(const key of Object.keys(restored)){
+  if(Object.hasOwn(saved,key))restored[key]=saved[key];
+ }
+ if(!['xp','rounds','total','hits','best','learned'].every(key=>Object.hasOwn(saved,key)&&isCount(restored[key]))||
+  restored.hits>restored.total||typeof restored.pending!=='boolean'||typeof restored.soundEnabled!=='boolean'||
+  !isTextList(restored.mastered)||!isRecord(restored.articles)||
+  !Object.values(restored.articles).every(value=>typeof value==='boolean')||
+  !isRecord(restored.errors)||!Object.values(restored.errors).every(isQuestion)||
+  !Array.isArray(restored.customWords)||!restored.customWords.every(isWord)||
+  !Array.isArray(restored.customExamples)||
+  !restored.customExamples.every(example=>isRecord(example)&&isText(example.de)&&isText(example.pt))){
+  throw Error('Progresso inválido');
+ }
+ return restored;
+}
 function lexicon(){
  mode='';save();
- app.innerHTML=`<section><div class="lex-top"><button class="back" id="lex-back">← Menu</button><h1>Meu grimório</h1></div><div class="lex-count"><div><b>${allEntries().length}</b>Palavras e expressões</div><div><b>${extraEntries().length}</b>Adicionadas</div><div><b>${unlockedRecipes().length}</b>Frases novas liberadas</div></div><div class="lex-grid"><div class="panel"><h3>Adicionar palavra</h3><form class="lex-form" id="add-word"><label>Palavra em alemão<input class="input" id="lex-word" list="dictionary" required placeholder="Ex.: Hund, auch, wohnen" autocomplete="off"><datalist id="dictionary">${catalog.map(e=>`<option value="${esc(displayWord(e))}"></option>`).join('')}</datalist></label><label>Tradução (separe sinônimos com ;)<input id="lex-pt" required placeholder="Ex.: cachorro"></label><div class="flexline"><label>Classe<select id="lex-type">${Object.entries(types).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><label id="lex-article-label">Artigo<select id="lex-article"><option value="">Sem artigo</option><option>der</option><option>die</option><option>das</option></select></label></div><label id="lex-form-label" hidden>Forma com ich (opcional, libera frases)<input id="lex-form" placeholder="Ex.: wohne"></label><details><summary>Adicionar também uma frase</summary><label>Frase em alemão<input id="lex-de-example" placeholder="Ex.: Ich lerne auch Deutsch"></label><label>Tradução da frase<input id="lex-pt-example" placeholder="Ex.: Eu também estudo alemão"></label></details><button class="primary">Adicionar ao grimório</button><div id="lex-message" class="lex-message" aria-live="polite"></div></form><p class="lex-note">O catálogo preenche palavras conhecidas. Você também pode cadastrar qualquer outra palavra. As frases são liberadas quando todos os termos necessários estiverem aprendidos; palavras fora do catálogo podem precisar de exemplos próprios.</p><h3>Backup</h3><div class="lex-actions"><button class="secondary" id="lex-export">Exportar progresso</button><button class="secondary" id="lex-import">Importar backup</button><input type="file" id="lex-file" accept=".json,application/json" hidden></div></div><div class="panel"><h3>Palavras aprendidas</h3><input class="lex-filter" id="lex-search" placeholder="Buscar palavra ou tradução..." value="${esc(lexFilter)}"><div class="lex-list" id="lex-list"></div><h3 style="margin-top:24px">Frases liberadas e bloqueadas</h3><p class="lex-note">As frases liberadas entram no construtor, na escrita e nas missões. Palavras ainda desconhecidas aparecem abaixo.</p><button class="secondary wide" id="lex-practice">Treinar frases desbloqueadas</button><div class="examples-list" id="lex-examples" style="margin-top:12px"></div></div></div></section>`;
+ app.innerHTML=`<section><div class="lex-top"><button class="back" id="lex-back">← Menu</button><h1>Meu grimório</h1></div><div class="lex-count"><div><b>${allEntries().length}</b>Palavras e expressões</div><div><b>${extraEntries().length}</b>Adicionadas</div><div><b>${unlockedRecipes().length}</b>Frases novas liberadas</div></div><div class="lex-grid"><div class="panel"><h3>Adicionar palavra</h3><form class="lex-form" id="add-word"><label>Palavra em alemão<input class="input" id="lex-word" list="dictionary" required placeholder="Ex.: Hund, auch, wohnen" autocomplete="off"><datalist id="dictionary">${catalog.map(e=>`<option value="${esc(displayWord(e))}"></option>`).join('')}</datalist></label><label>Tradução (separe sinônimos com ;)<input id="lex-pt" required placeholder="Ex.: cachorro"></label><div class="flexline"><label>Classe<select id="lex-type">${Object.entries(types).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label><label id="lex-article-label">Artigo<select id="lex-article"><option value="">Sem artigo</option><option>der</option><option>die</option><option>das</option></select></label></div><label id="lex-form-label" hidden>Forma com ich (opcional, libera frases)<input id="lex-form" placeholder="Ex.: wohne"></label><details><summary>Adicionar também uma frase</summary><label>Frase em alemão<input id="lex-de-example" placeholder="Ex.: Ich lerne auch Deutsch"></label><label>Tradução da frase<input id="lex-pt-example" placeholder="Ex.: Eu também estudo alemão"></label></details><button class="primary">Adicionar ao grimório</button><div id="lex-message" class="lex-message" aria-live="polite"></div></form><p class="lex-note">O catálogo preenche palavras conhecidas. Você também pode cadastrar qualquer outra palavra. As frases são liberadas quando todos os termos necessários estiverem aprendidos; palavras fora do catálogo podem precisar de exemplos próprios.</p><h3>Backup do progresso</h3><p class="lex-note">Guarde um arquivo com seu XP, histórico de treino, erros para revisar e palavras do grimório. Importe esse arquivo para continuar em outro navegador ou dispositivo.</p><div class="lex-actions"><button class="secondary" id="lex-export">Exportar progresso</button><button class="secondary" id="lex-import">Importar progresso</button><input type="file" id="lex-file" accept=".json,application/json" hidden></div><div id="backup-status" class="lex-message" role="status"></div></div><div class="panel"><h3>Palavras aprendidas</h3><input class="lex-filter" id="lex-search" placeholder="Buscar palavra ou tradução..." value="${esc(lexFilter)}"><div class="lex-list" id="lex-list"></div><h3 style="margin-top:24px">Frases liberadas e bloqueadas</h3><p class="lex-note">As frases liberadas entram no construtor, na escrita e nas missões. Palavras ainda desconhecidas aparecem abaixo.</p><button class="secondary wide" id="lex-practice">Treinar frases desbloqueadas</button><div class="examples-list" id="lex-examples" style="margin-top:12px"></div></div></div></section>`;
  const $=id=>document.querySelector('#'+id), w=$('lex-word'), pt=$('lex-pt'),type=$('lex-type'),art=$('lex-article'),form=$('lex-form'),msg=$('lex-message');
  function toggle(){const isNoun=type.value==='noun', isVerb=type.value==='verb';$('lex-article-label').hidden=!isNoun;$('lex-article-label').style.display=isNoun?'flex':'none';$('lex-form-label').hidden=!isVerb;$('lex-form-label').style.display=isVerb?'flex':'none'}
  function fill(){let e=getCatalog(w.value), typedArticle=w.value.match(/^(der|die|das)\s+/i);if(e){pt.value=e.pt.join('; ');type.value=e.type;art.value=e.article;form.value=e.form||''}else if(typedArticle){type.value='noun';art.value=typedArticle[1].toLowerCase()}toggle()}
@@ -393,8 +424,46 @@ function lexicon(){
  function error(message){msg.textContent=message;msg.className='lex-message error'}
  $('add-word').onsubmit=ev=>{ev.preventDefault();let raw=abnt(w.value),kind=type.value,articleValue=kind==='noun'?art.value:'',trimmed=raw.match(/^(der|die|das)\s+(.+)$/i);if(trimmed&&kind==='noun'){articleValue=articleValue||trimmed[1].toLowerCase();raw=trimmed[2]}if(!raw||!pt.value.trim()){error('Digite a palavra e a tradução.');return}if(kind==='noun'&&!articleValue){error('Escolha der, die ou das.');return}if(kind==='noun')raw=cap(raw);let de=abnt($('lex-de-example').value),translated=$('lex-pt-example').value.trim();if(Boolean(de)!==Boolean(translated)){error('Preencha a frase e a tradução, ou deixe ambas vazias.');return}let entry={word:raw,pt:splitPT(pt.value),type:kind,article:articleValue,form:kind==='verb'?abnt(form.value):''};if(!entry.pt.length){error('Informe uma tradução válida.');return}let old=getEntry(raw);if(old&&!de){error('Essa palavra já está no grimório.');return}if(!old)data.customWords.push(entry);if(de&&!data.customExamples.some(e=>fold(e.de)===fold(de)))data.customExamples.push({de,pt:translated,custom:true});save();lexFilter=raw;lexicon();let m=document.querySelector('#lex-message');m.textContent=old?'Exemplo adicionado!':'Palavra adicionada! Exercícios liberados.';};
  $('lex-back').onclick=()=>navigate(home);$('lex-search').oninput=e=>{lexFilter=e.target.value;renderLexList()};$('lex-practice').onclick=()=>navigate(()=>start('context'));$('lex-practice').disabled=!unlockedRecipes().length;
- $('lex-export').onclick=()=>{let blob=new Blob([JSON.stringify({format:'DeutschQuest',version:1,data},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Deutsch-Quest-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
- $('lex-import').onclick=()=>$('lex-file').click();$('lex-file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let pack=JSON.parse(await f.text()),d=pack.data;if(pack.format!=='DeutschQuest'||!d||!Array.isArray(d.customWords)||!Array.isArray(d.customExamples)||!d.customWords.every(x=>typeof x.word==='string'&&Array.isArray(x.pt)&&x.pt.every(y=>typeof y==='string')&&typeof x.type==='string'&&typeof x.article==='string'&&typeof x.form==='string')||!d.customExamples.every(x=>typeof x.de==='string'&&typeof x.pt==='string')||!Array.isArray(d.mastered)||!d.errors||!d.articles)throw Error('Formato inválido');if(!confirm('Substituir o progresso deste navegador pelo backup?'))return;data={...defaults(),...d};save();lexicon()}catch(err){error('Não foi possível importar esse backup.')}};
+ const fileInput=$('lex-file'),backupStatus=$('backup-status');
+ $('lex-export').onclick=()=>{
+  const backup={format:'DeutschQuest',version:1,data};
+  const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;
+  link.download='Deutsch-Quest-backup.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  backupStatus.textContent='Download do backup iniciado.';
+ };
+ $('lex-import').onclick=()=>fileInput.click();
+ fileInput.onchange=async ()=>{
+  const file=fileInput.files[0];
+  if(!file)return;
+  fileInput.value='';
+  const importButton=$('lex-import');
+  importButton.disabled=true;
+  backupStatus.textContent='';
+  try{
+   const restored=readProgressBackup(await file.text());
+   if(!fileInput.isConnected)return;
+   if(!confirm('Importar '+restored.xp+' XP? O backup substituirá o progresso deste navegador.'))return;
+   try{
+    localStorage.setItem('deutsch-quest-v1',JSON.stringify(restored));
+   }catch{
+    backupStatus.textContent='O navegador não conseguiu salvar o backup. Seu progresso atual foi mantido.';
+    return;
+   }
+   data=restored;
+   storageOK=true;
+   updateSoundToggle();
+   lexicon();
+   $('backup-status').textContent='Progresso importado. Você tem '+data.xp+' XP.';
+  }catch{
+   backupStatus.textContent='Não foi possível ler esse backup. Escolha um JSON exportado pelo Deutsch Quest.';
+  }finally{
+   importButton.disabled=false;
+  }
+ };
  renderLexList();renderExamples();window.scrollTo(0,0)
 }
 function renderLexList(){const box=document.querySelector('#lex-list');if(!box)return;let term=norm(lexFilter),custom=new Set(extraEntries().map(e=>fold(e.word)));let list=allEntries().sort((a,b)=>Number(custom.has(fold(b.word)))-Number(custom.has(fold(a.word)))||a.word.localeCompare(b.word)).filter(e=>!term||norm(displayWord(e)+' '+e.pt.join(' ')).includes(term));box.innerHTML=list.map((e,i)=>`<div class="lex-item"><div class="main"><strong>${esc(displayWord(e))}</strong><small>${esc(e.pt.join(' / '))} · ${esc(types[e.type]||'Vocabulário')}</small>${custom.has(fold(e.word))?'<small class="new-word">Aprendida recentemente</small>':''}</div><button data-train="${i}">Treinar</button>${custom.has(fold(e.word))?`<button class="remove" data-delete="${i}" aria-label="Remover palavra">×</button>`:''}</div>`).join('')||'<p class="muted">Nenhuma palavra encontrada.</p>';box.querySelectorAll('[data-train]').forEach(b=>b.onclick=()=>{activeFocus=list[+b.dataset.train];navigate(()=>start('focus'))});box.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{let e=list[+b.dataset.delete];if(confirm('Remover '+displayWord(e)+' do grimório?')){data.customWords=data.customWords.filter(x=>fold(x.word)!==fold(e.word));for(let [k,q] of Object.entries(data.errors))if(q.learnEntry&&fold(q.learnEntry.word)===fold(e.word)||tokensOf(q.prompt+' '+q.answers.join(' ')).includes(fold(e.word)))delete data.errors[k];save();lexicon()}})}
