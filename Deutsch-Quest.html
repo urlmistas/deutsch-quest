@@ -912,7 +912,14 @@ let arcadeRun=null;
 const orbitVocabulary=new Set(['brot','wasser','milch','suppe','u-bahn','hotel','stadt','schwester','familie','restaurant','hier','auch']);
 function arcadeLevel(hits){return Math.floor(hits/5)+1}
 function orbitQuestion(entry,inGerman){
- if(inGerman)return reverseWord(entry);
+ if(inGerman){
+  const question=reverseWord(entry);
+  if(entry.article&&entry.pt.some(text=>!/^(?:o|a|os|as) /i.test(text))){
+   question.answers.push(entry.word);
+   question.label='Escreva em alemão';
+  }
+  return question;
+ }
  const question=vocab([displayWord(entry),...entry.pt]);
  if(entry.article)question.answers.push(...entry.pt.map(text=>text.replace(/^(?:o|a|os|as) /i,'')));
  return question;
@@ -930,7 +937,7 @@ function fillArcade(run){
   node.style.left=[50,17,83][lane]+'%';
   node.textContent=question.prompt;
   const direction=document.createElement('small');
-  direction.textContent=question.german?(entry.article?'DE · com artigo':'DE'):'PT';
+  direction.textContent=question.german?(question.answers.length===1&&entry.article?'DE · com artigo':'DE'):'PT';
   node.prepend(direction);
   run.field.append(node);
   const target={entry,question,node,lane,y:10,answers:[...new Set(question.answers.map(answer=>norm(answer,question.german)).filter(Boolean))]};
