@@ -71,9 +71,9 @@ main{padding:21px 22px 35px}.hero{min-height:220px;padding:23px;gap:24px}.hero h
 .a1-map{position:relative;isolation:isolate;overflow:hidden;border:2px solid #607776;background:#263d3a;padding:30px 12px 14px}
 .a1-landscape{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 63%;image-rendering:pixelated}
 .a1-map::before{content:"";position:absolute;z-index:-1;inset:0;background:#17273070}
-.a1-stops,.a1-stamps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.a1-stops,.a1-stamps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .a1-stops{position:relative}
-.a1-stops::before{content:"";position:absolute;top:28px;left:10%;right:10%;border-top:4px dashed #e0c48d}
+.a1-stops::before{content:"";position:absolute;top:28px;left:8.333%;right:8.333%;border-top:4px dashed #e0c48d}
 .a1-stops li{position:relative;min-width:0}
 .a1-stop{display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;height:100%;min-width:0;text-align:center;padding:4px 4px 8px;background:transparent;border:0;color:#fbebc1;cursor:pointer;text-shadow:1px 2px #14232d}
 .a1-stop:hover .a1-pin,.a1-stop:focus-visible .a1-pin{background:#41594d}
@@ -88,6 +88,10 @@ main{padding:21px 22px 35px}.hero{min-height:220px;padding:23px;gap:24px}.hero h
 .a1-stamp.earned{color:var(--accent);border:2px solid var(--accent);background:#273c43}
 .a1-stamp small{font-size:12px}
 .a1-stamp-notice{color:#f3d494;border:2px solid #cfad71;padding:8px}
+@media(max-width:800px){
+ .a1-stops,.a1-stamps{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .a1-stops::before{display:none}
+}
 @media(max-width:570px){
  .a1-stops,.a1-stamps{grid-template-columns:repeat(2,minmax(0,1fr))}
  .a1-stops::before{display:none}
@@ -874,6 +878,29 @@ const a1Units={
    {prompt:'Bitte.',label:'Peça uma maçã e um café, por favor. Escreva em alemão.',
     answers:['Einen Apfel und einen Kaffee, bitte','Bitte einen Apfel und einen Kaffee','Einen Kaffee und einen Apfel, bitte','Bitte einen Kaffee und einen Apfel','Ich moechte bitte einen Apfel und einen Kaffee','Ich moechte einen Apfel und einen Kaffee, bitte','Ich haette gern einen Apfel und einen Kaffee','Ich haette gerne einen Apfel und einen Kaffee']}
   ]
+ },
+ 'trail-metro-2':{
+  title:'Metrô II',
+  description:'Pergunte onde fica um lugar com Wo ist …?',
+  icon:'shield',color:'#9acdef',
+  words:[
+   {word:'wo',translation:'onde',distractors:['aqui','também'],
+    example:'Wo ist das Hotel? = Onde fica o hotel?',
+    note:'Use Wo ist …? para perguntar onde algo fica. Wo abre a pergunta, e ist vem logo depois.'},
+   {word:'die U-Bahn',translation:'o metrô',article:['U-Bahn','die','metrô'],
+    example:'Wo ist die U-Bahn? = Onde fica o metrô?',
+    note:'Troque das Hotel por die U-Bahn. A pergunta começa do mesmo jeito.'}
+  ],
+  sentences:[
+   ['Onde fica o hotel?','Wo ist das Hotel'],
+   ['Onde fica o metrô?','Wo ist die U-Bahn']
+  ],
+  replies:[
+   {prompt:'Guten Tag!',label:'Pergunte em alemão onde fica o restaurante.',
+    answers:['Wo ist das Restaurant','Entschuldigung, wo ist das Restaurant','Wo befindet sich das Restaurant']},
+   {prompt:'Hallo!',label:'Pergunte em alemão onde fica o metrô.',
+    answers:['Wo ist die U-Bahn','Entschuldigung, wo ist die U-Bahn','Wo befindet sich die U-Bahn']}
+  ]
  }
 };
 function a1Questions(id,unit){
@@ -901,20 +928,39 @@ function a1Questions(id,unit){
  return [...vocabulary,...sentences,...conversation];
 }
 const a1Bosses={
- 'trail-restaurant':{speaker:'Garçom',lines:['Guten Tag!','Bitte.']},
- 'trail-metro':{speaker:'Na estação',lines:['Guten Tag!','Das Hotel ist hier.']},
- 'trail-host':{speaker:'Família anfitriã',lines:['Hallo!','Meine Schwester ist nett.']},
- 'trail-market':{speaker:'No balcão',lines:['Guten Tag!','Bitte.']},
- 'trail-market-2':{speaker:'No balcão',lines:['Hallo!','Bitte.']}
+ 'trail-restaurant':{speaker:'Garçom',turns:[
+  ['Guten Tag!','Peça uma sopa e uma água, por favor.','Eine Suppe und ein Wasser, bitte','Ein Wasser und eine Suppe, bitte','Bitte eine Suppe und ein Wasser','Bitte ein Wasser und eine Suppe','Ich moechte bitte eine Suppe und ein Wasser'],
+  ['Bitte.','Peça pão também, por favor.','Auch Brot, bitte','Brot auch, bitte','Auch ein Brot, bitte','Ich moechte auch Brot','Ich moechte auch ein Brot']
+ ]},
+ 'trail-metro':{speaker:'Na estação',turns:[
+  ['Das Hotel ist hier.','Diga que o restaurante também fica aqui.','Das Restaurant ist auch hier','Auch das Restaurant ist hier','Hier ist auch das Restaurant'],
+  ['Die U-Bahn ist alt.','Diga que o hotel também é velho.','Das Hotel ist auch alt','Auch das Hotel ist alt']
+ ]},
+ 'trail-host':{speaker:'Família anfitriã',turns:[
+  ['Meine Schwester ist nett.','Diga que sua família também é legal.','Meine Familie ist auch nett','Auch meine Familie ist nett','Meine Familie ist auch cool','Auch meine Familie ist cool'],
+  ['Meine Familie ist hier.','Diga que sua irmã também está aqui.','Meine Schwester ist auch hier','Auch meine Schwester ist hier','Hier ist auch meine Schwester']
+ ]},
+ 'trail-market':{speaker:'No balcão',turns:[
+  ['Guten Tag!','Peça um pão e uma água, por favor.','Ein Brot und ein Wasser, bitte','Ein Wasser und ein Brot, bitte','Bitte ein Brot und ein Wasser','Bitte ein Wasser und ein Brot','Ich moechte bitte ein Brot und ein Wasser'],
+  ['Bitte.','Peça leite também, por favor.','Auch Milch, bitte','Milch auch, bitte','Ich moechte auch Milch','Ich haette gern auch Milch']
+ ]},
+ 'trail-market-2':{speaker:'No balcão',turns:[
+  ['Hallo!','Peça um café e um pão, por favor.','Einen Kaffee und ein Brot, bitte','Ein Brot und einen Kaffee, bitte','Bitte einen Kaffee und ein Brot','Bitte ein Brot und einen Kaffee','Ich moechte bitte einen Kaffee und ein Brot'],
+  ['Bitte.','Peça uma maçã e leite, por favor.','Einen Apfel und Milch, bitte','Milch und einen Apfel, bitte','Bitte einen Apfel und Milch','Bitte Milch und einen Apfel','Ich moechte bitte einen Apfel und Milch']
+ ]},
+ 'trail-metro-2':{speaker:'Na estação',turns:[
+  ['Guten Tag!','Pergunte onde fica a cidade.','Wo ist die Stadt','Entschuldigung, wo ist die Stadt','Wo befindet sich die Stadt'],
+  ['Die Stadt ist hier.','Pergunte onde fica a festa.','Wo ist die Party','Entschuldigung, wo ist die Party','Wo findet die Party statt']
+ ]}
 };
 function a1BossUnit(mode){return mode.startsWith('boss-')?mode.slice(5):''}
 function a1BossKey(id){return 'boss:'+id}
 function a1BossQuestions(id){
- const {speaker,lines}=a1Bosses[id];
- return a1Units[id].replies.map(({label,answers},index)=>({
-  ...phrase([lines[index],...answers],'text'),
-  label:speaker+' · '+label,
-  key:'phrase:trail:boss:'+id+':'+(index+1)
+ const {speaker,turns}=a1Bosses[id];
+ return turns.map(([prompt,label,...answers],index)=>({
+  ...phrase([prompt,...answers],'text'),
+  label:speaker+' · '+label+' Escreva em alemão.',
+  key:'phrase:trail:boss-variation:'+id+':'+(index+1)
  }));
 }
 function showA1Word(question){
